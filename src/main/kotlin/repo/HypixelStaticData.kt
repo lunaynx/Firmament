@@ -1,6 +1,7 @@
 package moe.nea.firmament.repo
 
 import org.apache.logging.log4j.LogManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -71,18 +72,18 @@ object HypixelStaticData {
 	}
 
 	fun spawnDataCollectionLoop() {
-		Firmament.coroutineScope.launch {
+		Firmament.coroutineScope.launch(Dispatchers.IO) {
 			logger.info("Updating collection data")
 			updateCollectionData()
 		}
-		Firmament.coroutineScope.launch {
+		Firmament.coroutineScope.launch(Dispatchers.IO) {
 			while (true) {
 				logger.info("Updating NEU prices")
 				fetchPricesFromMoulberry()
 				delay(5.minutes)
 			}
 		}
-		Firmament.coroutineScope.launch {
+		Firmament.coroutineScope.launch(Dispatchers.IO) {
 			while (true) {
 				logger.info("Updating bazaar prices")
 				fetchBazaarPrices()
