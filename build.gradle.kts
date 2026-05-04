@@ -88,6 +88,46 @@ val collectTranslations by tasks.registering(CollectTranslations::class) {
 val shadowJar = tasks.register("shadowJar", ShadowJar::class)
 val mergedSourceSetsJar = tasks.register("mergedSourceSetsJar", ShadowJar::class)
 
+abstract class MergeServiceProviderFiles : DefaultTask() {
+	@get:InputFiles
+	@get:PathSensitive(PathSensitivity.RELATIVE)
+	abstract val sourceRoots: ConfigurableFileCollection
+
+	@get:OutputDirectory
+	abstract val outputDirectory: DirectoryProperty
+
+	@TaskAction
+	fun merge() {
+		val providers = sortedMapOf<String, MutableSet<String>>()
+		sourceRoots.files.asSequence()
+			.filter { it.isDirectory }
+			.sortedBy { it.absolutePath }
+			.forEach { root ->
+				val servicesDir = root.resolve("META-INF/services")
+				if (!servicesDir.isDirectory) return@forEach
+				servicesDir.walkTopDown()
+					.filter { it.isFile }
+					.sortedBy { it.relativeTo(servicesDir).invariantSeparatorsPath }
+					.forEach { serviceFile ->
+						val path = serviceFile.relativeTo(root).invariantSeparatorsPath
+						val entries = providers.getOrPut(path) { linkedSetOf() }
+						serviceFile.forEachLine(StandardCharsets.UTF_8) { line ->
+							val entry = line.substringBefore('#').trim()
+							if (entry.isNotEmpty()) entries.add(entry)
+						}
+					}
+			}
+
+		val output = outputDirectory.get().asFile
+		output.deleteRecursively()
+		providers.forEach { (path, entries) ->
+			val serviceFile = output.resolve(path)
+			serviceFile.parentFile.mkdirs()
+			serviceFile.writeText(entries.joinToString(separator = "\n", postfix = "\n"), StandardCharsets.UTF_8)
+		}
+	}
+}
+
 val compatSourceSets: MutableSet<SourceSet> = mutableSetOf()
 fun createIsolatedSourceSet(
 	name: String,
@@ -149,7 +189,9 @@ fun createIsolatedSourceSet(
 		}
 	}
 	mergedSourceSetsJar.configure {
-		from(ss.output)
+		from(ss.output) {
+			exclude("META-INF/services/**")
+		}
 	}
 	// TODO: figure out why inheritances are not being respected by tiny kotlin names
 	tasks.remapJar {
@@ -434,8 +476,16 @@ tasks.assemble {
 	dependsOn(apiSourcesJar)
 }
 
+val mergedSourceSetServices = tasks.register("mergedSourceSetServices", MergeServiceProviderFiles::class) {
+	sourceRoots.from(sourceSets.main.get().output)
+	sourceRoots.from(compatSourceSets.map { it.output })
+	outputDirectory.set(layout.buildDirectory.dir("generated/mergedSourceSetServices"))
+}
 mergedSourceSetsJar.configure {
-	from(zipTree(tasks.jar.flatMap { it.archiveFile }))
+	from(zipTree(tasks.jar.flatMap { it.archiveFile })) {
+		exclude("META-INF/services/**")
+	}
+	from(mergedSourceSetServices)
 	destinationDirectory.set(layout.buildDirectory.dir("badjars"))
 	archiveClassifier.set("merged-source-sets")
 	mergeServiceFiles()
