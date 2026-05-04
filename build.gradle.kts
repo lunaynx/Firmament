@@ -16,6 +16,7 @@ import net.fabricmc.loom.LoomGradleExtension
 import net.fabricmc.loom.task.RemapJarTask
 import net.fabricmc.loom.task.RemapSourcesJarTask
 import net.fabricmc.loom.task.RunGameTask
+import net.fabricmc.loom.task.prod.ClientProductionRunTask
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
@@ -227,6 +228,12 @@ dependencies {
 	// Fabric dependencies
 	modImplementation(libs.fabric.loader)
 	modImplementation(libs.fabric.kotlin)
+	"productionRuntimeMods"(libs.fabric.api) {
+		isTransitive = false
+	}
+	"productionRuntimeMods"(libs.fabric.kotlin) {
+		isTransitive = false
+	}
 	modImplementation(libs.moulconfig)
 	modImplementation(libs.manninghamMills)
 	modImplementation(libs.basicMath)
@@ -553,6 +560,11 @@ tasks.runClient {
 		javaToolchains.launcherFor(java.toolchain)
 //			.map { patchRenderDoc(it) }
 	)
+}
+
+tasks.register<ClientProductionRunTask>("prodClient") {
+    mods.setFrom(shadowJar, configurations.named("productionRuntimeMods"))
+    runDir = file("run")
 }
 
 tasks.withType<AbstractArchiveTask>().configureEach {
